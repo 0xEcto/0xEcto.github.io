@@ -11,6 +11,15 @@
   </button>
 
   <div class="collapse navbar-collapse" id="main-navbar">
+    <ul class="navbar-nav mr-auto">
+      <li class="nav-item">
+        <a class="nav-link" href="{{ '/' | relative_url }}">Blog</a>
+      </li>
+      <li class="nav-item nav-divider" aria-hidden="true">|</li>
+      <li class="nav-item">
+        <a class="nav-link" href="{{ '/codex' | relative_url }}">Malware Development Codex</a>
+      </li>
+    </ul>
     <ul class="navbar-nav ml-auto">
       {%- for link in site.navbar-links -%}
         {%- if link[1].first %}
