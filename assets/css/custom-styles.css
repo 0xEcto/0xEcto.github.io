@@ -357,11 +357,11 @@ tr:nth-child(even) td {
 /* --- Wider content column on desktop --- */
 @media (min-width: 1200px) {
   .col-xl-8 {
-    flex: 0 0 83.333333%;
-    max-width: 83.333333%;
+    flex: 0 0 91.666667%;
+    max-width: 91.666667%;
   }
   .offset-xl-2 {
-    margin-left: 8.333333%;
+    margin-left: 4.166667%;
   }
 }
 
@@ -775,4 +775,269 @@ tr:nth-child(even) td {
   border-left: none !important;
   border-right: none !important;
   border-bottom: none !important;
+}
+
+/* ============================================================
+   Maldev Codex page
+   ============================================================ */
+
+/* Outer wrapper — controls max-width and centering for the whole page */
+.codex-wrapper {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 5rem 1.5rem 2rem;
+}
+
+/* Manual page title rendered inside the wrapper */
+.codex-page-header {
+  margin-bottom: 1.75rem;
+}
+
+.codex-page-title {
+  font-size: 1.75rem;
+  font-family: 'Shippori Mincho', serif;
+  font-weight: 700;
+  color: var(--accent) !important;
+  margin-bottom: 0.2rem;
+  margin-top: 1.5rem;
+}
+
+.codex-page-subtitle {
+  font-size: 1rem;
+  color: var(--text-muted);
+  font-family: 'Noto Sans JP', sans-serif;
+  margin: 0;
+}
+
+/* Two-column layout: TOC sidebar + main content */
+.codex-layout {
+  display: flex;
+  gap: 2.5rem;
+  align-items: flex-start;
+}
+
+.codex-toc-sidebar {
+  width: 180px;
+  flex-shrink: 0;
+  position: sticky;
+  top: 5rem;
+}
+
+.codex-toc-placeholder {
+  list-style: none;
+  padding: 0.3rem 0 0 0.85rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-style: italic;
+  font-family: 'Noto Sans JP', sans-serif;
+}
+
+.codex-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.codex-loading-msg {
+  color: var(--text-muted);
+  font-style: italic;
+  font-family: 'Noto Sans JP', sans-serif;
+  font-size: 0.9rem;
+}
+
+/* Cards — vertically stacked, full width */
+.codex-grid {
+  margin-top: 0.5rem;
+}
+
+.codex-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent-dim);
+  border-radius: 6px;
+  padding: 1.1rem 1.4rem;
+  text-decoration: none;
+  color: var(--text);
+  display: block;
+  margin-bottom: 1rem;
+  transition: border-left-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.codex-card:hover {
+  border-left-color: var(--accent);
+  box-shadow: 0 2px 16px rgba(77, 157, 224, 0.1);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.codex-card-title {
+  font-family: 'Shippori Mincho', serif;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 0.35rem;
+}
+
+.codex-card-loading {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  font-family: 'Noto Sans JP', sans-serif;
+  font-style: italic;
+}
+
+.codex-card-tags {
+  margin-bottom: 0.4rem;
+}
+
+.codex-card-desc {
+  font-family: 'Noto Sans JP', sans-serif;
+  font-size: 0.95rem;
+  color: var(--text-muted);
+  line-height: 1.7;
+  margin: 0.35rem 0 0.5rem 0;
+}
+
+.codex-card-files {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.8rem;
+  color: #555;
+  margin-top: 0.4rem;
+}
+
+/* Tags (shared between index and detail) */
+.codex-tag {
+  display: inline-block;
+  background-color: var(--tag-bg);
+  color: var(--accent);
+  border: 1px solid var(--tag-border);
+  border-radius: 4px;
+  padding: 0.1em 0.5em;
+  font-size: 0.72rem;
+  font-weight: 500;
+  font-family: 'Noto Sans JP', sans-serif;
+  margin-right: 0.3rem;
+}
+
+/* Back button */
+.codex-back-btn {
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.3rem 0.9rem;
+  font-family: 'Noto Sans JP', sans-serif;
+  font-size: 0.85rem;
+  cursor: pointer;
+  margin-bottom: 1.8rem;
+  display: inline-block;
+  transition: color 0.2s, border-color 0.2s;
+}
+
+.codex-back-btn:hover {
+  color: var(--accent-2);
+  border-color: var(--accent);
+}
+
+/* Detail header */
+.codex-detail-header {
+  margin-bottom: 1.5rem;
+}
+
+.codex-detail-title {
+  margin-bottom: 0.4rem;
+}
+
+.codex-detail-tags {
+  margin: 0.5rem 0 0.6rem 0;
+}
+
+.codex-source-link {
+  font-family: 'Noto Sans JP', sans-serif;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  text-decoration: none;
+  display: inline-block;
+  margin-top: 0.3rem;
+  transition: color 0.2s;
+}
+
+.codex-source-link:hover {
+  color: var(--accent);
+}
+
+/* README rendered content */
+.codex-readme {
+  margin-bottom: 2rem;
+  padding-bottom: 2rem;
+  border-bottom: 1px solid var(--border);
+}
+
+/* File code blocks */
+.codex-file-block {
+  margin-bottom: 1.8rem;
+}
+
+.codex-file-tab {
+  background-color: var(--bg-deep);
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  padding: 0.35rem 0.9rem;
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.codex-file-name {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.codex-file-block pre {
+  border-radius: 0 0 6px 6px !important;
+  border-top: none !important;
+  margin-top: 0 !important;
+}
+
+/* Override highlight.js background to match site theme */
+.hljs {
+  background: var(--bg-deep) !important;
+}
+
+/* Responsive: collapse sidebar on small screens */
+@media (max-width: 767px) {
+  .codex-layout {
+    flex-direction: column;
+  }
+
+  .codex-toc-sidebar {
+    width: 100%;
+    position: static;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 1rem;
+    margin-bottom: 1rem;
+  }
+
+  .toc-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    border-left: none;
+  }
+
+  .toc-link {
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.2rem 0.55rem;
+    border-left: 1px solid var(--border);
+    margin-left: 0;
+  }
+
+  .toc-link:hover,
+  .toc-link.active {
+    border-color: var(--accent);
+    background-color: var(--tag-bg);
+  }
 }
