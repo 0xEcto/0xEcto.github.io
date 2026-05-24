@@ -47,3 +47,367 @@ Essentially, by dynamically resolving Windows APIs using the above technique, it
 While that technique is still used for doing things like creating position independent code (PIC) like in [my previous blog post](..\2024-07-28-shellcoding-rev-shell-from-c\), there was still a need of a way to develop bypasses for hooked Windows API functions in memory to monitor what an executable does, and a way to do that was with direct syscalls which is calling the syscall instruction itself in your own code. This involves setting up the registers, loading the syscall number, and executing the syscall from within your executable's memory space. A popular implementation of using syscalls was with "SysWhispers" which is a python tool that automatically generates the assembly stubs and header files needed to make direct syscalls. However, a limitation with using SysWhispers was that the syscall numbers would have to be hard coded in and with every new Windows versions, the syscall numbers can change making it tedious to continously find all updated syscall numbers and implementing it within code. Hell's Gate takes this further by making the resolution dynamic rather than static which makes it far more resilient across different Windows versions.
 
 ## Hell's Gate
+
+Here are the high level steps for this technique:
+
+1. Access the Process Environment Block (PEB)
+2. Walk through the the PEB structures to find the base address of `ntdll.dll`
+3. Using the base address of `ntdll.dll`, parse its PE headers to reach the Export Address Table (EAT)
+4. Find the target function and save the address of the function
+5. Look for the `mov eax` opcode (`0xb8`) at offset 3, the two bytes after are the syscall number
+6. Execute the syscall using your own assembly stub
+
+
+> Note: Specifics for parsing the Windows internal structures for the PEB and PE file are described in the [creating PIC code blog post](..\2024-07-28-shellcoding-rev-shell-from-c\). I won't go over the specifics in here
+
+The following is C code, `Hells-Gate.c` gets the address of `ntdll.dll`:
+
+```c
+#include <stdio.h>
+#include <windows.h>
+#include <string.h>
+#include "peb_structs.h"
+
+#define TO_LOWER(c) (((c) >= L'A' && (c) <= L'Z') ? (c) + 32 : (c))
+
+inline LPVOID get_module_by_name(wchar_t* module_name);
+
+
+int main(void)
+{
+    printf("Hello world!\n");
+    LPVOID ntdll_address = get_module_by_name(L"ntdll.dll");
+    
+    printf("Address of ntdll.dll: 0x%p\n", ntdll_address);
+    getchar();
+    return 0;
+}
+
+inline LPVOID get_module_by_name(wchar_t* module_name)
+{
+    // wprintf( L"[*] Finding address of module: %ls\n", module_name );
+    //
+    // Access the PEB from GS register offset x60
+    // 
+    PPEB peb = NULL;
+    peb = (PPEB)__readgsqword(0x60);
+
+    //
+    // Get the Ldr to find the module list
+    // 
+    // printf( "[*] Found address of peb->Ldr: %p\n", peb->Ldr );
+    PPEB_LDR_DATA ldr = peb->Ldr;
+    LIST_ENTRY module_list = ldr->InLoadOrderModuleList;
+
+    PLDR_DATA_TABLE_ENTRY front_link = *((PLDR_DATA_TABLE_ENTRY*)(&module_list));
+    PLDR_DATA_TABLE_ENTRY current_link = front_link;
+
+    LPVOID return_module = NULL;
+
+    // 
+    // Go through the doubly linked list
+    // 
+    wchar_t current_module[1032];
+
+    while (current_link != NULL && current_link->DllBase != NULL)
+    {
+        USHORT buffer_len = current_link->BaseDllName.Length / sizeof(WCHAR);
+        USHORT i = 0;
+
+        //
+        // Reset the current_module string
+        //
+        for (i = 0; i < 1032; i++)
+        {
+            current_module[i] = '\0';
+        }
+
+        // printf( "[*] Found BaseDllName: " );
+
+        for (i = 0; i < buffer_len; i++)
+        {
+            current_module[i] = TO_LOWER(current_link->BaseDllName.Buffer[i]);
+        }
+
+        // wprintf( L"current_module: %ls\n", current_module );
+
+        for (i = 0; i < buffer_len && module_name[i] != '\0'; i++)
+        {
+            if (TO_LOWER(current_link->BaseDllName.Buffer[i]) != module_name[i])
+            {
+                break;
+            }
+
+            //
+            // If i == buffer_len - 1 and hasn't broken out of the loop - it's the module we're looking for!
+            // 
+            if (i == buffer_len - 1)
+            {
+                // printf("[*] Found a matching module name!\n");
+                return_module = current_link->DllBase;
+                return return_module;
+            }
+        }
+
+        //
+        // Check to make sure the next does not equal NULL
+        // Might be redundant with while loop condition...
+        //
+        if ((PLDR_DATA_TABLE_ENTRY)current_link->InLoadOrderLinks.Flink == NULL)
+        {
+            break;
+        }
+
+        //
+        // Go to next item on the linked list
+        // 
+        current_link = (PLDR_DATA_TABLE_ENTRY)current_link->InLoadOrderLinks.Flink;
+    }
+
+    // printf( "[+] Error?\n" );
+    return return_module;
+}
+```
+
+Corresponding `peb_structs.h` file:
+
+```c
+typedef struct _UNICODE_STRING
+{
+    // From Microsoft Docs
+    USHORT Length;
+    USHORT MaximumLength;
+    PWSTR  Buffer;
+} UNICODE_STRING, * PUNICODE_STRING;
+
+
+
+typedef struct _LDR_DATA_TABLE_ENTRY
+{
+    // From Project Vergilius
+    struct _LIST_ENTRY InLoadOrderLinks;                                    //0x0
+    struct _LIST_ENTRY InMemoryOrderLinks;                                  //0x10
+    struct _LIST_ENTRY InInitializationOrderLinks;                          //0x20
+    VOID* DllBase;                                                          //0x30
+    VOID* EntryPoint;                                                       //0x38
+    ULONG SizeOfImage;                                                      //0x40
+    struct _UNICODE_STRING FullDllName;                                     //0x48
+    struct _UNICODE_STRING BaseDllName;                                     //0x58
+} LDR_DATA_TABLE_ENTRY, * PLDR_DATA_TABLE_ENTRY;
+
+
+
+typedef struct _PEB_LDR_DATA
+{
+    // From Project Vergilius
+    ULONG Length;                                                           //0x0
+    UCHAR Initialized;                                                      //0x4
+    VOID* SsHandle;                                                         //0x8
+    struct _LIST_ENTRY InLoadOrderModuleList;                               //0x10
+    struct _LIST_ENTRY InMemoryOrderModuleList;                             //0x20
+    struct _LIST_ENTRY InInitializationOrderModuleList;                     //0x30
+    VOID* EntryInProgress;                                                  //0x40
+    UCHAR ShutdownInProgress;                                               //0x48
+    VOID* ShutdownThreadId;                                                 //0x50
+} PEB_LDR_DATA, * PPEB_LDR_DATA;
+
+
+
+typedef struct _PEB
+{
+    // From Project Vergilius
+    UCHAR InheritedAddressSpace;                                            //0x0
+    UCHAR ReadImageFileExecOptions;                                         //0x1
+    UCHAR BeingDebugged;                                                    //0x2
+    union
+    {
+        UCHAR BitField;                                                     //0x3
+        struct
+        {
+            UCHAR ImageUsesLargePages : 1;                                    //0x3
+            UCHAR IsProtectedProcess : 1;                                     //0x3
+            UCHAR IsImageDynamicallyRelocated : 1;                            //0x3
+            UCHAR SkipPatchingUser32Forwarders : 1;                           //0x3
+            UCHAR IsPackagedProcess : 1;                                      //0x3
+            UCHAR IsAppContainer : 1;                                         //0x3
+            UCHAR IsProtectedProcessLight : 1;                                //0x3
+            UCHAR IsLongPathAwareProcess : 1;                                 //0x3
+        };
+    };
+    UCHAR Padding0[4];                                                      //0x4
+    VOID* Mutant;                                                           //0x8
+    VOID* ImageBaseAddress;                                                 //0x10
+    struct _PEB_LDR_DATA* Ldr;                                              //0x18
+    struct _RTL_USER_PROCESS_PARAMETERS* ProcessParameters;                 //0x20
+    PVOID Reserved4[3];
+}   PEB, * PPEB;
+```
+
+Compiling the above within Visual Studio and running the program outputs the address of `ntdll.dll`, this is confirmed correct by using a program like x64dbg, attaching to the process (hence why I have a `getchar()` at the end of the program), and going to View > Modules:
+
+![alt text](..\images\hells-gate-1.png)
+
+The next step would be to find the target function and calculate its absolute address. For this writeup, I've decided to use the function `NtQuerySystemInformation`. I've added functionality to `Hells-Gate.c` to parse the EAT, find the target function, and calculate the base address of that function:
+
+```c
+#include <stdio.h>
+#include <windows.h>
+#include <string.h>
+#include "peb_structs.h"
+
+#define TO_LOWER(c) (((c) >= L'A' && (c) <= L'Z') ? (c) + 32 : (c))
+
+inline LPVOID get_module_by_name(wchar_t* module_name);
+inline LPVOID get_func_by_name(LPVOID module, char* function_name);
+
+
+int main(void)
+{
+    //
+    // Get address of ntdll.dll and NtQuerySystemInformation API
+    //
+    LPVOID ntdll_address = get_module_by_name(L"ntdll.dll");   
+    printf("Address of ntdll.dll: 0x%p\n", ntdll_address);
+    getchar();
+
+
+    LPVOID ntQuerySystemInformation_address = get_func_by_name(ntdll_address, "NtQuerySystemInformation");
+    printf("Address of NtQuerySystemInformation: 0x%p\n", ntQuerySystemInformation_address);
+    getchar();
+
+    return 0;
+}
+
+//
+// This function gets the base address of the module being searched
+// 
+inline LPVOID get_module_by_name(wchar_t* module_name)
+{
+   // ... snip - nothing changed here ...
+}
+
+//
+// This function gets the function address from the module
+// 
+inline LPVOID get_func_by_name(LPVOID module, char* function_name)
+{
+    LPVOID return_address = NULL;
+
+    // printf( "[*] Getting address of function: %s\n", function_name );
+
+    // 
+    // Check if magic bytes are correct ("MZ")
+    // 
+    IMAGE_DOS_HEADER* dos_header = (IMAGE_DOS_HEADER*)module;
+    if (dos_header->e_magic != IMAGE_DOS_SIGNATURE)
+    {
+        return NULL;
+    }
+
+    // printf( "[*] Magic bytes are \"MZ\"\n" );
+
+    //
+    // Get address of the PE Header (e_lfanew)
+    // PE Header contains data directories, which are pointers to important data in the executable, such as the import and export tables
+    //
+    IMAGE_NT_HEADERS* nt_headers = (IMAGE_NT_HEADERS*)((BYTE*)module + dos_header->e_lfanew);
+
+    // 
+    // Get the exports directory - contains functions exported by the module
+    // The export directory is in the 0th index of the DataDirectory
+    // 
+    IMAGE_DATA_DIRECTORY* exports_directory = &(nt_headers->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT]);
+    if (exports_directory->VirtualAddress == NULL)
+    {
+        return NULL;
+    }
+
+    // printf( "[*] Found the exports directory\n" );
+
+    //
+    // Get the relative virtual address of the export table
+    //
+    DWORD export_table_rva = exports_directory->VirtualAddress;
+
+    //
+    // Calculate the absolute address of the export directory by adding the VirtualAddress to the base address of the module
+    //
+    IMAGE_EXPORT_DIRECTORY* export_table_aa = (IMAGE_EXPORT_DIRECTORY*)(export_table_rva + (ULONG_PTR)module);
+    SIZE_T namesCount = export_table_aa->NumberOfNames;
+
+    //
+    // Retrieves the number of function names
+    // Also gets RVAs of lists of function addresses, function names, and name ordinals
+    // 
+    DWORD function_list_rva = export_table_aa->AddressOfFunctions;
+    DWORD function_names_rva = export_table_aa->AddressOfNames;
+    DWORD ordinal_names_rva = export_table_aa->AddressOfNameOrdinals;
+
+    //
+    // Loop through names of functions exported by module
+    // Attempts to find function whose name matches the func_name parameter
+    // 
+    for (SIZE_T i = 0; i < namesCount; i++)
+    {
+        //
+        // Calculate the virtual address of the FUNCTION NAME at the i-th position in the exported names table
+        //
+        DWORD* name_va = (DWORD*)(function_names_rva + (BYTE*)module + i * sizeof(DWORD));
+
+        //
+        // Calculate the virtual address of the ORDINAL NUMBER of the function name at the i-th position in the exported names table
+        //
+        WORD* index = (WORD*)(ordinal_names_rva + (BYTE*)module + i * sizeof(WORD));
+
+        //
+        // Calculate the virtual address of the FUNCTION'S ADDRESS corresponding to the i-th function name in the exported names table
+        //
+        DWORD* function_address_va = (DWORD*)(function_list_rva + (BYTE*)module + (*index) * sizeof(DWORD));
+
+        //
+        // Calculate the function name's (name_va) absolute address
+        //
+        LPSTR current_name = (LPSTR)(*name_va + (BYTE*)module);
+
+        //
+        // Compare the characters and return if function is the module found
+        //
+        size_t j = 0;
+        /*
+        printf( "[*] Found function: " );
+
+        for( j = 0; function_name[j] != '\0' && current_name[j] != 0; j++ )
+        {
+            printf( "%c", current_name[j] );
+        }
+        printf( "\n" );
+        */
+        //
+        // Compare the target function name to current function name
+        // 
+        for (j = 0; function_name[j] != '\0' && current_name[j] != 0; j++)
+        {
+            if (TO_LOWER(function_name[j]) != TO_LOWER(current_name[j]))
+            {
+                break;
+            }
+
+            //
+            // If j = the length of both and we haven't broken out of loop, we have a matching function!
+            // Return the absoluste address of the function
+            //
+            if (function_name[j + 1] == '\0' && current_name[j + 1] == 0)
+            {
+                return_address = (BYTE*)module + (*function_address_va);
+                return return_address;
+            }
+        }
+    }
+
+    return return_address;
+}
+```
+
+Running the output and confirming with x64dbg proves the code is working so far:
+
+![alt text](..\images\hells-gate-2.png)
