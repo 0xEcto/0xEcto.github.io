@@ -1,0 +1,132 @@
+---
+layout: page
+title: Malware Development Codex
+subtitle: A personal reference of offensive code snippets and techniques
+full-width: true
+---
+
+<style>
+.page-heading h1        { font-size: 1.4rem !important; margin-bottom: 0.2rem; }
+.page-heading hr.small  { display: none; }
+.page-subheading        { font-size: 1rem !important; }
+</style>
+
+{% assign sorted_codex = site.codex | sort: "title" %}
+
+<div class="snippets-page-layout">
+
+  <!-- Left TOC sidebar -->
+  <aside class="snippets-toc-sidebar">
+    <p class="toc-label">CODE TITLES</p>
+    <ul class="toc-list">
+      {% for entry in sorted_codex %}
+      <li>
+        <a href="#codex-{{ forloop.index }}" class="toc-link">{{ entry.title }}</a>
+      </li>
+      {% endfor %}
+    </ul>
+  </aside>
+
+  <!-- Main content -->
+  <div class="snippets-main">
+
+    <div class="snippets-toolbar">
+      <div id="snippet-search-wrapper">
+        <i class="fas fa-search" id="snippet-search-icon"></i>
+        <input type="text" id="snippet-search" placeholder="Search codex by title..." autocomplete="off">
+      </div>
+    </div>
+
+    <div id="snippets-container">
+      {% for entry in sorted_codex %}
+      <div class="snippet-card"
+           id="codex-{{ forloop.index }}"
+           data-title="{{ entry.title | downcase }}"
+           data-lang="{{ entry.language | downcase }}">
+
+        <div class="snippet-header">
+          <div class="snippet-title-area">
+            <span class="snippet-title">{{ entry.title }}</span>
+            {% if entry.language %}
+            <span class="snippet-lang">{{ entry.language }}</span>
+            {% endif %}
+          </div>
+          <button class="copy-btn" aria-label="Copy code">
+            <i class="fas fa-copy"></i>&nbsp;Copy
+          </button>
+        </div>
+
+        <div class="snippet-body">
+          {{ entry.content }}
+        </div>
+
+      </div>
+      {% endfor %}
+    </div>
+
+    <p id="no-results" style="display:none; text-align:center; color:var(--text-muted); padding:2rem 0;">
+      No entries match your search.
+    </p>
+
+  </div>
+</div>
+
+<script>
+(function () {
+  // Copy button
+  document.querySelectorAll('.copy-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var pre  = btn.closest('.snippet-card').querySelector('pre');
+      var text = pre ? pre.innerText : '';
+      navigator.clipboard.writeText(text).then(function () {
+        btn.innerHTML = '<i class="fas fa-check"></i>&nbsp;Copied!';
+        btn.classList.add('copied');
+        setTimeout(function () {
+          btn.innerHTML = '<i class="fas fa-copy"></i>&nbsp;Copy';
+          btn.classList.remove('copied');
+        }, 2000);
+      });
+    });
+  });
+
+  // Live search filter
+  var searchInput = document.getElementById('snippet-search');
+  var cards       = document.querySelectorAll('.snippet-card');
+  var noResults   = document.getElementById('no-results');
+  var tocLinks    = document.querySelectorAll('.toc-link');
+
+  searchInput.addEventListener('input', function () {
+    var q = searchInput.value.trim().toLowerCase();
+    var visible = 0;
+    cards.forEach(function (card, i) {
+      var haystack = [
+        card.dataset.title,
+        card.dataset.lang
+      ].join(' ');
+      var show = !q || haystack.includes(q);
+      card.style.display = show ? '' : 'none';
+      if (tocLinks[i]) tocLinks[i].closest('li').style.display = show ? '' : 'none';
+      if (show) visible++;
+    });
+    noResults.style.display = visible === 0 ? '' : 'none';
+  });
+
+  // Highlight active TOC item on scroll
+  var observer = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      var id = entry.target.id;
+      var link = document.querySelector('.toc-link[href="#' + id + '"]');
+      if (link) {
+        if (entry.isIntersecting) {
+          document.querySelectorAll('.toc-link').forEach(function (l) { l.classList.remove('active'); });
+          link.classList.add('active');
+        }
+      }
+    });
+  }, { rootMargin: '-10% 0px -80% 0px' });
+
+  document.querySelectorAll('.snippet-card').forEach(function (card) {
+    observer.observe(card);
+  });
+}());
+</script>
