@@ -995,6 +995,12 @@ tr:nth-child(even) td {
   color: var(--text-muted);
 }
 
+.codex-file-toc-link {
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 0.74rem !important;
+  word-break: break-all;
+}
+
 .codex-file-block pre {
   border-radius: 0 0 6px 6px !important;
   border-top: none !important;

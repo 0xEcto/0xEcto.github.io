@@ -411,3 +411,62 @@ inline LPVOID get_func_by_name(LPVOID module, char* function_name)
 Running the output and confirming with x64dbg proves the code is working so far:
 
 ![alt text](..\images\hells-gate-2.png)
+
+The next step would be to use that absolute address, and search that region in memory for a specific byte sequence because every Nt function within ntdll follows the same assembly pattern for its syscall stub, being:
+
+```asm
+mov r10, rcx    > 4c 8b d1
+mov eax, <SSN>  > b8 XX XX 00 00
+```
+
+This is how Windows sets up every syscall, first moving the first argument into r10, then loading the syscall number into the eax register. Microsoft built every Nt function this way so the byte pattern is predictable and consistent across all of them, so whatever is after the `mov eax` opcode (`0xb8`), is the syscall that we are looking for. The following function searches that byte address for that specific sequence of bytes and returns the next opcode which is the syscall number. Take note of what we return, we first left shift the high bytes by 8, then *OR* it by the low bytes. This is because of little endian format where the low byte comes first and the high byte comes second. For instance, if the bytes in memory are `b8 32 01 00 00`, the `b8` is the `mov eax` opcode, `32` is the low byte, and `01` is the high byte. The actual syscall number is `0x0132`, not `0x3201`. Here's a visual representation of that reconstruction:
+
+```
+high = 0x01
+low  = 0x32
+
+high << 8 = 0x0100
+0x0100 | 0x32 = 0x0132
+```
+
+This gives us the correct syscall number. The following code is finding that byte code pattern and returning the syscall number:
+
+```c
+DWORD get_syscall_number(LPVOID function_address)
+{
+    //
+    // Read bytes at function address to find syscall number
+    // Expected pattern: mov r10, rcx (4c 8b d1) followed by mov eax, <SSN> (b8 XX XX 00 00)
+    //
+    BYTE* bytes = (BYTE*)function_address;
+
+    //
+    // Verify the expected byte pattern
+    // Check for mov r10, rcx (4c 8b d1) and mov eax opcode (b8)
+    //
+    if (bytes[0] == 0x4c && bytes[1] == 0x8b && bytes[2] == 0xd1 && bytes[3] == 0xb8)
+    {
+        BYTE low = bytes[4];
+        BYTE high = bytes[5];
+
+        // adjust for little endian format
+        return (high << 8) | low;
+    }
+
+    //
+    // Pattern not found - function may be hooked
+    //
+    return -1;
+}
+```
+
+Then adding the following in the main function:
+```c
+    DWORD syscall_number = get_syscall_number(ntQuerySystemInformation_address);
+    printf("Syscall number for NtQuerySystemInformation: 0x%lx\n", syscall_number);
+    getchar();
+```
+
+This should find and output the correct syscall number, given that the function is not hooked! Confirmed by checking the program's result with x64dbg
+
+![alt text](..\images\hells-gate-3.png)
