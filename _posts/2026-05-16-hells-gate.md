@@ -470,3 +470,87 @@ Then adding the following in the main function:
 This should find and output the correct syscall number, given that the function is not hooked! Confirmed by checking the program's result with x64dbg
 
 ![alt text](..\images\hells-gate-3.png)
+
+Now that we have the syscall number dynamically resolved, the final step is to actually execute the syscall using our own assembly stub. This is the purpose of Hell's Gate as we're bypassing any hooked functionality by executing the syscall instruction directly from our own code. The following is a MASM assembly file, syscall.asm, that contains two functions: HellsGate and HellDescent. HellsGate stores the syscall number we extracted into a global variable, and HellDescent sets up the registers and executes the syscall instruction directly:
+
+```asm
+.data
+    wSystemCall DWORD 0h
+
+.code
+    HellsGate PROC
+        mov wSystemCall, 0h
+        mov wSystemCall, ecx
+        ret
+    HellsGate ENDP
+
+    HellDescent PROC
+        mov r10, rcx
+        mov eax, wSystemCall
+        syscall
+        ret
+    HellDescent ENDP
+end
+```
+
+To use this in our C code, we declare both functions as external and define a SYSTEM_BASIC_INFORMATION struct so we can parse the results of our NtQuerySystemInformation syscall:
+
+```c
+extern void HellsGate(DWORD syscall_number);
+extern NTSTATUS HellDescent(ULONG SystemInformationClass, PVOID SystemInformation, ULONG SystemInformationLength, PULONG ReturnLength);
+
+typedef struct _SYSTEM_BASIC_INFORMATION {
+    ULONG Reserved;
+    ULONG TimerResolution;
+    ULONG PageSize;
+    ULONG NumberOfPhysicalPages;
+    ULONG LowestPhysicalPageNumber;
+    ULONG HighestPhysicalPageNumber;
+    ULONG AllocationGranularity;
+    ULONG_PTR MinimumUserModeAddress;
+    ULONG_PTR MaximumUserModeAddress;
+    KAFFINITY ActiveProcessorsAffinityMask;
+    CCHAR NumberOfProcessors;
+} SYSTEM_BASIC_INFORMATION;
+```
+
+Then in our main function, we call HellsGate with the extracted syscall number and HellDescent with NtQuerySystemInformation's parameters. If the syscall succeeds, we parse the buffer and print the system information to confirm it worked:
+
+```c
+    SYSTEM_BASIC_INFORMATION info = { 0 };
+    ULONG returnLength = 0;
+    ULONG infoSize = sizeof(SYSTEM_BASIC_INFORMATION);
+
+    HellsGate(syscall_number);
+    NTSTATUS status = HellDescent(
+        0,              // SystemBasicInformation
+        &info,          // buffer to receive data
+        infoSize,       // size of buffer
+        &returnLength   // bytes written
+    );
+
+    if (0 == status)
+    {
+        printf("Syscall executed successfully!\n");
+        printf("Number of Processors: %d\n", info.NumberOfProcessors);
+        printf("Page Size: %lu\n", info.PageSize);
+        printf("Allocation Granularity: %lu\n", info.AllocationGranularity);
+    }
+    else
+    {
+        printf("Syscall failed with status: 0x%lx\n", status);
+    }
+```
+
+*Note: To compile the assembly file in Visual Studio, you need to enable MASM by right clicking your project > Build Dependencies > Build Customizations and checking the box for masm (.targets, .props). Then right click the .asm file in Solution Explorer > Properties and make sure Item Type is set to Microsoft Macro Assembler.*
+
+Compiling and running shows that the direct syscall for `NtQuerySystemInformation` works!
+
+![alt text](..\images\hells-gate-4.png)
+
+## Conclusion
+To recap, Hell's Gate dynamically resolves syscall numbers at runtime by parsing `ntdll.dll`'s Export Address Table directly from memory, extracting the syscall number from the function's raw bytes, and executing the syscall through a custom assembly stub. This bypasses user-mode API hooks placed by EDR products because the hooked function is never actually called.
+
+It's worth noting that Hell's Gate is a direct syscall technique, meaning the syscall instruction executes from within our own code's memory space. Modern EDRs have adapted to detect this by inspecting the call stack: if a syscall originates from a memory region outside of `ntdll.dll`, it raises a red flag. This limitation led to the development of indirect syscall techniques, where the execution jumps to the legitimate syscall instruction inside `ntdll.dll` so the call stack looks normal.
+
+Additionally, Hell's Gate assumes the target function has not been hooked. If an EDR has overwritten the first few bytes of the function, the expected byte pattern (`4c 8b d1 b8`) won't be there, and the syscall number extraction will fail. This is what led to the creation of Halo's Gate, which looks at neighboring unhooked functions and calculates the target syscall number based on the fact that syscall numbers increment sequentially. Tartarus' Gate took it a step further by checking for hooks at additional byte offsets, since some EDRs started placing hooks at byte 4 instead of byte 1.
