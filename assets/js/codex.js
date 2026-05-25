@@ -91,6 +91,8 @@
 
   // ── Fetch ────────────────────────────────────────────────────────
 
+  let _folders = [];
+
   async function fetchFolders() {
     const items = await apiFetch('/');
     return items.filter(i => i.type === 'dir' && !i.name.startsWith('.'));
@@ -184,6 +186,46 @@
 
   // ── Detail ───────────────────────────────────────────────────────
 
+  function scrollToEl(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const top = el.getBoundingClientRect().top + window.scrollY - 80;
+    window.scrollTo({ top, behavior: 'smooth' });
+  }
+
+  function populateFileToc(hasReadme, codeFiles) {
+    const toc   = document.getElementById('codex-toc');
+    const label = toc.querySelector('.toc-label');
+    const list  = document.getElementById('codex-toc-list');
+
+    label.textContent = 'Contents';
+    toc.style.display = '';
+    list.innerHTML    = '';
+
+    if (hasReadme) {
+      const li = document.createElement('li');
+      const a  = document.createElement('a');
+      a.href      = '#codex-detail-header';
+      a.className = 'toc-link';
+      a.textContent = 'Overview';
+      a.addEventListener('click', e => { e.preventDefault(); scrollToEl('codex-detail-header'); });
+      li.appendChild(a);
+      list.appendChild(li);
+    }
+
+    for (const file of codeFiles) {
+      const fileId = `file-${folderSlug(file.name)}`;
+      const li = document.createElement('li');
+      const a  = document.createElement('a');
+      a.href      = `#${fileId}`;
+      a.className = 'toc-link codex-file-toc-link';
+      a.textContent = file.name;
+      a.addEventListener('click', e => { e.preventDefault(); scrollToEl(fileId); });
+      li.appendChild(a);
+      list.appendChild(li);
+    }
+  }
+
   async function showDetail(folderName) {
     document.getElementById('codex-index').style.display = 'none';
     document.getElementById('codex-toc').style.display   = 'none';
@@ -192,7 +234,6 @@
     const content = document.getElementById('codex-content');
     content.innerHTML = '<p class="codex-loading-msg">Loading...</p>';
 
-    setActiveToc(folderName);
     window.location.hash = folderSlug(folderName);
     window.scrollTo(0, 0);
 
@@ -214,7 +255,7 @@
       }
 
       let html = `
-        <div class="codex-detail-header">
+        <div class="codex-detail-header" id="codex-detail-header">
           <h1 class="codex-detail-title">${title}</h1>
           ${tags.length ? `<div class="codex-detail-tags">${tagsHtml(tags)}</div>` : ''}
           <a class="codex-source-link"
@@ -227,11 +268,12 @@
       }
 
       for (const file of codeFiles) {
+        const fileId  = `file-${folderSlug(file.name)}`;
         const code    = await rawFetch(`/${folderName}/${file.name}`);
         const lang    = getLang(file.name);
         const escaped = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         html += `
-          <div class="codex-file-block">
+          <div class="codex-file-block" id="${fileId}">
             <div class="codex-file-tab">
               <span class="codex-file-name">${file.name}</span>
               <button class="copy-btn">Copy</button>
@@ -254,6 +296,8 @@
         });
       });
 
+      populateFileToc(!!readmeFile, codeFiles);
+
     } catch (e) {
       content.innerHTML = `<p style="color:#e06c6c;font-family:'Noto Sans JP',sans-serif;">Error: ${e.message}</p>`;
     }
@@ -262,7 +306,10 @@
   function showIndex() {
     document.getElementById('codex-detail').style.display = 'none';
     document.getElementById('codex-index').style.display  = 'block';
-    document.getElementById('codex-toc').style.display    = '';
+    const toc   = document.getElementById('codex-toc');
+    const label = toc.querySelector('.toc-label');
+    label.textContent = 'Techniques';
+    populateToc(_folders);
     clearActiveToc();
     history.pushState('', document.title, window.location.pathname);
     window.scrollTo(0, 0);
@@ -280,9 +327,8 @@
     status.textContent   = 'Loading techniques...';
     status.style.display = 'block';
 
-    let folders;
     try {
-      folders = await fetchFolders();
+      _folders = await fetchFolders();
     } catch (e) {
       status.textContent = `Error: ${e.message}`;
       status.style.color = '#e06c6c';
@@ -291,17 +337,17 @@
       return;
     }
 
-    populateToc(folders);
+    populateToc(_folders);
 
     const hash = window.location.hash.slice(1);
     if (hash) {
-      const match = folders.find(f => folderSlug(f.name) === hash);
+      const match = _folders.find(f => folderSlug(f.name) === hash);
       if (match) {
         showDetail(match.name);
         return;
       }
     }
 
-    renderIndex(folders);
+    renderIndex(_folders);
   });
 })();
