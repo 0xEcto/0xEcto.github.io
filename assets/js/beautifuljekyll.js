@@ -29,6 +29,7 @@ let BeautifulJekyllJS = {
     BeautifulJekyllJS.initImgs();
 
     BeautifulJekyllJS.initSearch();
+    BeautifulJekyllJS.initTOC();
   },
 
   initNavbar : function() {
@@ -110,6 +111,57 @@ let BeautifulJekyllJS = {
     } else {
       $(".img-desc").hide();
     }
+  },
+
+  initTOC : function() {
+    const tocList = document.getElementById('toc-list');
+    if (!tocList) return;
+
+    const post = document.querySelector('.blog-post');
+    if (!post) return;
+
+    const headings = post.querySelectorAll('h2, h3, h4');
+    if (headings.length === 0) {
+      const tocNav = document.getElementById('toc-nav');
+      if (tocNav) tocNav.style.display = 'none';
+      return;
+    }
+
+    headings.forEach(function(heading) {
+      if (!heading.id) {
+        heading.id = heading.textContent.trim().toLowerCase()
+          .replace(/[^\w\s-]/g, '').replace(/\s+/g, '-');
+      }
+
+      const li = document.createElement('li');
+      li.className = 'toc-item toc-' + heading.tagName.toLowerCase();
+
+      const a = document.createElement('a');
+      a.href = '#' + heading.id;
+      a.textContent = heading.textContent;
+      a.className = 'toc-link';
+
+      li.appendChild(a);
+      tocList.appendChild(li);
+    });
+
+    const links = tocList.querySelectorAll('.toc-link');
+
+    function updateActive() {
+      let current = '';
+      headings.forEach(function(heading) {
+        if (heading.getBoundingClientRect().top <= 90) {
+          current = heading.id;
+        }
+      });
+      links.forEach(function(link) {
+        const active = link.getAttribute('href') === '#' + current;
+        link.classList.toggle('toc-active', active);
+      });
+    }
+
+    window.addEventListener('scroll', updateActive, { passive: true });
+    updateActive();
   },
 
   initSearch : function() {

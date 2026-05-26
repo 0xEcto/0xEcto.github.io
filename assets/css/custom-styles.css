@@ -786,11 +786,17 @@ tr:nth-child(even) td {
   max-width: 1100px;
   margin: 0 auto;
   padding: 5rem 1.5rem 2rem;
+  transition: max-width 0.2s ease;
+}
+
+.codex-wrapper.in-detail {
+  max-width: 1500px;
 }
 
 /* Manual page title rendered inside the wrapper */
 .codex-page-header {
   margin-bottom: 1.75rem;
+  padding-left: calc(180px + 2.5rem);
 }
 
 .codex-page-title {

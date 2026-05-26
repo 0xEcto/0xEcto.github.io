@@ -1123,3 +1123,85 @@ pre {
     display: inline-block;
   }
 }
+
+/* --- TOC Sidebar (fixed in left viewport margin) --- */
+
+.toc-nav {
+  display: none;
+}
+
+/* Show when viewport has enough left-margin space: (vw - 1140px) / 2 > 200px → vw > 1540px */
+@media (min-width: 1600px) {
+  .toc-nav {
+    display: block;
+    position: fixed;
+    top: 9rem;
+    /* anchor to right so it sits flush against the container's left edge */
+    right: calc(50% + 570px + 15px);
+    width: 180px;
+    max-height: calc(100vh - 6rem);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0,0,0,0.15) transparent;
+  }
+}
+
+.toc-nav::-webkit-scrollbar {
+  width: 4px;
+}
+.toc-nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+.toc-nav::-webkit-scrollbar-thumb {
+  background-color: rgba(0,0,0,0.15);
+  border-radius: 2px;
+}
+
+.toc-title {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--mid-col);
+  font-size: 0.7rem;
+  margin: 0 0 0.5rem 0.25rem;
+}
+
+.toc-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.toc-item {
+  margin-bottom: 0.15rem;
+}
+
+.toc-h3 {
+  padding-left: 0.875rem;
+}
+
+.toc-h4 {
+  padding-left: 1.75rem;
+}
+
+.toc-link {
+  color: var(--mid-col);
+  text-decoration: none;
+  display: block;
+  line-height: 1.4;
+  padding: 0.2rem 0.4rem;
+  border-left: 2px solid transparent;
+  border-radius: 0 0.2rem 0.2rem 0;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.toc-link:hover {
+  color: var(--hover-col);
+  text-decoration: none;
+}
+
+.toc-link.toc-active {
+  color: var(--link-col);
+  border-left-color: var(--link-col);
+  font-weight: 600;
+}

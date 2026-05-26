@@ -85,4 +85,12 @@ layout: base
       {% include comments.html %}
     </div>
   </div>
+
+  {% unless page.full-width %}
+  <nav id="toc-nav" class="toc-nav">
+    <p class="toc-title">Contents</p>
+    <ul id="toc-list" class="toc-list"></ul>
+  </nav>
+  {% endunless %}
+
 </main>

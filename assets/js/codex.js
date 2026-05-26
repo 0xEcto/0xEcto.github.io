@@ -231,6 +231,8 @@
     document.getElementById('codex-toc').style.display   = 'none';
     const detail  = document.getElementById('codex-detail');
     detail.style.display = 'block';
+    const wrapper = document.querySelector('.codex-wrapper');
+    if (wrapper) wrapper.classList.add('in-detail');
     const content = document.getElementById('codex-content');
     content.innerHTML = '<p class="codex-loading-msg">Loading...</p>';
 
@@ -306,6 +308,8 @@
   function showIndex() {
     document.getElementById('codex-detail').style.display = 'none';
     document.getElementById('codex-index').style.display  = 'block';
+    const wrapper = document.querySelector('.codex-wrapper');
+    if (wrapper) wrapper.classList.remove('in-detail');
     const toc   = document.getElementById('codex-toc');
     const label = toc.querySelector('.toc-label');
     label.textContent = 'Techniques';
