@@ -548,6 +548,74 @@ Compiling and running shows that the direct syscall for `NtQuerySystemInformatio
 
 ![alt text](..\images\hells-gate-4.png)
 
+## Creating a YARA Rule
+
+Something that I personally want to do better is to be able to also create defenses or ways to identify these techniques, essentially answering the question of "Ok we know how this technique works, how can we create a detection for it?" For this, YARA will do the trick.
+
+Creating a high fidelity YARA rule can be a bit tricky and admittedly I don't have too much experience creating them so what better way to learn than by just doing it with malware techniques I've implemented myself since I already know the source code. To create a high fidelity detection, we should pinpoint unique indiciators of what this executable is achieving, create YARA conditions within the rules to match those indicators, and combine those conditions. So for this technique specifically, a couple of the unique things that come to mind are:
+
+- The "Hells Descent" assembly stub to perform the direct syscall
+- PEB walking
+
+IDA steps that I did:
+- Imported the executable in IDA
+- Opened a pseudocode subview (View > Subview > Generate pseudocode)
+- Snapped the pseudocode subview to the right, right clicked and synced it with the IDA view (graph/disassembler view), this is so that while I go through the source code I can also follow it along within the disassembler
+- Added hex bytes to disassmbly (Options > General > Number of opcode bytes > set to 8)
+
+After doing the above steps, I went to the `HellsDescent` function call and this is how it looks like:
+
+![alt text](..\images\hells-gate-5.png)
+
+For this we see a contiguous byte sequence for `HellDescent` being `4C 8B D1 8B 05 85 05 00 00 0F 05 C3`. 
+
+We can use this to create a YARA rule with the byte sequence being, `4C 8B D1 8B 05 ?? ?? ?? ?? 0F 05 C3. The ?? ?? ?? ??` The `?? ?? ?? ??` after `8B 05` are wildcards because that's a relative offset to wSystemCall which will change depending on where the variable ends up in memory.
+
+I won't go over the basics of creating a YARA rule since there's plenty of resources and documentation out there, but so far a basic Hell's Gate YARA rule would look something like this:
+
+```yara
+rule HellsGate_DirectSyscall
+{
+    meta:
+        description = "Simple example of HellsGate yara rule"
+        author = "0xEcto"
+
+    strings:
+        $direct_syscall_stub = { 4C 8B D1 8B 05 ?? ?? ?? ?? 0F 05 C3 }
+
+    condition:
+        uint16(0) == 0x5A4D and $direct_syscall_stub
+}
+```
+
+For the other unique indicator of walking the PEB, one of the steps needed to do that is accessing the gs register
+
+![alt text](..\images\hells-gate-6.png)
+
+At offset `0x140011D33` we can see the instruction `mov rax, gs:60h` which compiles to the byte sequence `65 48 8B 04 25 60 00 00 00`. This is the `__readgsqword(0x60)` call in our C code. The GS register points to the Thread Environment Block (TEB), a per-thread structure that Windows maintains for each thread. At offset `0x60` within the TEB (for 64-bit processes) is a pointer to the Process Environment Block (PEB). So this instruction reads the TEB to get the PEB address, which is the starting point for walking the module list to find ntdll. Legitimate software rarely accesses the PEB this way, so this is a strong behavioral indicator we can add to our rule.
+
+Combining these two indicators, the direct syscall stub and PEB access via the GS register, gives us a simple but robust way of detecting this technique. Rule:
+
+```yara
+rule HellsGate_DirectSyscall
+{
+    meta:
+        description = "Simple rule to detect Hell's Gate direct syscall stub with PEB walking"
+        author = "0xEcto"
+
+    strings:
+        $peb_access = { 65 48 8B 04 25 60 00 00 00 }
+        $direct_syscall_stub = { 4C 8B D1 8B 05 ?? ?? ?? ?? 0F 05 C3 }
+
+    condition:
+        uint16(0) == 0x5A4D and all of them
+}
+```
+
+Running the YARA rule against our executable with `-s` to print the matching strings shows that our YARA rule works and matched on the Hell's Gate executable that was developed!
+
+![alt text](..\images\hells-gate-7.png)
+
 ## Conclusion
 To recap, Hell's Gate dynamically resolves syscall numbers at runtime by parsing `ntdll.dll`'s Export Address Table directly from memory, extracting the syscall number from the function's raw bytes, and executing the syscall through a custom assembly stub. This bypasses user-mode API hooks placed by EDR products because the hooked function is never actually called.
 
